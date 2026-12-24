@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ci:
+    name: Lockfile, compile, and import checks
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+
+      - name: Sync locked dependencies
+        run: uv sync --locked
+
+      - name: Compile Python modules
+        run: uv run python -m compileall -q app main.py
+
+      - name: Run import smoke check
+        env:
+          DATABASE_URL: "sqlite+aiosqlite:///:memory:"
+        run: |
+          uv run python -c "
+          import importlib
+          import pathlib
+          import sys
+
+          modules = ['main']
+          for path in sorted(pathlib.Path('app').rglob('*.py')):
+              if '__pycache__' in path.parts:
+                  continue
+              parts = path.with_suffix('').parts
+              if parts[-1] == '__init__':
+                  parts = parts[:-1]
+              modules.append('.'.join(parts))
+
+          failures = []
+          for module_name in modules:
+              try:
+                  importlib.import_module(module_name)
+                  print(f'OK: {module_name}')
+              except Exception as exc:
+                  print(f'FAIL: {module_name}: {type(exc).__name__}: {exc}', file=sys.stderr)
+                  failures.append(module_name)
+
+          if failures:
+              sys.exit(1)
+          "
