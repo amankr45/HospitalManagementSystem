@@ -2,11 +2,47 @@
 
 Instructions for contributors and coding agents working in `HospitalManagementSystem`.
 
-## Environment
+## Environment Setup
 
 - Python version is pinned in `.python-version` (`3.12`).
 - Dependencies are declared in `pyproject.toml` and locked in `uv.lock`.
 - Use `uv` to manage the virtual environment and run commands.
+
+Install dependencies (including dev tools) with `uv`:
+
+```bash
+uv sync --dev
+```
+
+## Linting and Formatting
+
+This repository enforces strict linting (`E`, `F`, `I` rules) and formatting with Ruff (configured in `pyproject.toml`). Run both checks before committing:
+
+```bash
+uv run ruff check .
+uv run ruff format --check .
+```
+
+To auto-fix lint issues and format files:
+
+```bash
+uv run ruff check --fix .
+uv run ruff format .
+```
+
+## Pre-commit Hooks
+
+Install the local Git pre-commit hooks defined in `.pre-commit-config.yaml`:
+
+```bash
+uv run pre-commit install
+```
+
+Run all pre-commit hooks manually across the repository:
+
+```bash
+uv run pre-commit run --all-files
+```
 
 ## Local CI Verification Commands
 
