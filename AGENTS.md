@@ -2,11 +2,7 @@
 
 This repository uses [`uv`](https://docs.astral.sh/uv/) to manage dependencies and Python versions (`>=3.12`, tested on Python `3.12` and `3.13` in CI).
 
-## Local Verification Commands
-
-Run these commands from the repository root to mirror every check executed by `.github/workflows/ci.yml`.
-
-### 1. Dependency Sync & Lockfile Check
+## Environment Setup & Lockfile Check
 
 Install locked runtime dependencies:
 
@@ -14,10 +10,16 @@ Install locked runtime dependencies:
 uv sync --locked
 ```
 
-Install locked runtime and development (`pytest`) dependencies:
+Install locked runtime and development (`pre-commit`, `pytest`, `ruff`) dependencies:
 
 ```bash
 uv sync --locked --group dev
+```
+
+Or using the shorthand flag:
+
+```bash
+uv sync --dev
 ```
 
 To target a specific Python version from the CI matrix (`3.12` or `3.13`), set `UV_PYTHON`:
@@ -27,7 +29,41 @@ UV_PYTHON=3.12 uv sync --locked
 UV_PYTHON=3.13 uv sync --locked
 ```
 
-### 2. Bytecode Compilation Check
+## Linting and Formatting
+
+This repository enforces strict linting (`E`, `F`, `I` rules) and formatting with Ruff (configured in `pyproject.toml`, checked by `.github/workflows/lint.yml`). Run both checks before committing:
+
+```bash
+uv run ruff check .
+uv run ruff format --check .
+```
+
+To auto-fix lint issues and format files:
+
+```bash
+uv run ruff check --fix .
+uv run ruff format .
+```
+
+## Pre-commit Hooks
+
+Install the local Git pre-commit hooks defined in `.pre-commit-config.yaml`:
+
+```bash
+uv run pre-commit install
+```
+
+Run all pre-commit hooks manually across the repository:
+
+```bash
+uv run pre-commit run --all-files
+```
+
+## Local CI Verification Commands
+
+Run these commands from the repository root to mirror every check executed by `.github/workflows/ci.yml`.
+
+### 1. Bytecode Compilation Check
 
 Matches the `build-and-compile` CI job:
 
@@ -35,7 +71,7 @@ Matches the `build-and-compile` CI job:
 uv run python -m compileall -q app main.py
 ```
 
-### 3. Entrypoint Startup & Module Import Verification
+### 2. Entrypoint Startup & Module Import Verification
 
 Matches the `import-and-startup` CI job (`DATABASE_URL` is required by `app/config.py`):
 
@@ -78,7 +114,7 @@ if failures:
 "
 ```
 
-### 4. Automated Tests (`pytest`)
+### 3. Automated Tests (`pytest`)
 
 Matches the `pytest-harness` CI job. Once a `tests/` directory is added, CI runs `pytest` automatically on Python `3.12` and `3.13`:
 
