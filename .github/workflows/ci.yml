@@ -1,0 +1,123 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-compile:
+    name: Build & Compile (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
+    env:
+      UV_PYTHON: ${{ matrix.python-version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv and Python ${{ matrix.python-version }}
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+          python-version: ${{ matrix.python-version }}
+
+      - name: Sync dependencies from lockfile
+        run: uv sync --locked
+
+      - name: Compile Python sources
+        run: uv run python -m compileall -q app main.py
+
+  import-and-startup:
+    name: Import & Startup (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
+    env:
+      UV_PYTHON: ${{ matrix.python-version }}
+      DATABASE_URL: "sqlite+aiosqlite:///:memory:"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv and Python ${{ matrix.python-version }}
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+          python-version: ${{ matrix.python-version }}
+
+      - name: Sync dependencies from lockfile
+        run: uv sync --locked
+
+      - name: Verify entrypoint startup
+        run: uv run python main.py
+
+      - name: Verify module imports under app/
+        run: |
+          uv run python -c "
+          import importlib
+          import pathlib
+          import sys
+
+          modules = sorted({
+              '.'.join(p.parent.parts if p.name == '__init__.py' else p.with_suffix('').parts)
+              for p in pathlib.Path('app').rglob('*.py')
+          })
+          failures = []
+          for mod in modules:
+              try:
+                  importlib.import_module(mod)
+                  print(f'OK: {mod}')
+              except Exception as exc:
+                  print(f'FAIL: {mod}: {type(exc).__name__}: {exc}', file=sys.stderr)
+                  failures.append(mod)
+          if failures:
+              sys.exit(1)
+          "
+
+  pytest-harness:
+    name: Pytest Harness (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
+    env:
+      UV_PYTHON: ${{ matrix.python-version }}
+      DATABASE_URL: "sqlite+aiosqlite:///:memory:"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv and Python ${{ matrix.python-version }}
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+          python-version: ${{ matrix.python-version }}
+
+      - name: Sync dependencies with dev group
+        run: uv sync --locked --group dev
+
+      - name: Run pytest if tests/ exists
+        run: |
+          if [ -d "tests" ]; then
+            uv run pytest
+          else
+            echo "No tests/ directory found; pytest harness is ready and will run automatically once tests/ is added."
+          fi
