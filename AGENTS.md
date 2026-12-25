@@ -31,9 +31,10 @@ UV_PYTHON=3.13 uv sync --locked
 
 ## Linting and Formatting
 
-This repository enforces strict linting (`E`, `F`, `I` rules) and formatting with Ruff (configured in `pyproject.toml`, checked by `.github/workflows/lint.yml`). Run both checks before committing:
+This repository enforces strict linting (`E`, `F`, `I` rules) and formatting with Ruff (configured in `pyproject.toml`, checked by the `lint` job in `.github/workflows/lint.yml` using the Python version in `.python-version`). Sync dev dependencies and run both checks before committing:
 
 ```bash
+uv sync --locked --dev
 uv run ruff check .
 uv run ruff format --check .
 ```
@@ -61,11 +62,11 @@ uv run pre-commit run --all-files
 
 ## Local CI Verification Commands
 
-Run these commands from the repository root to mirror every check executed by `.github/workflows/ci.yml`.
+Run these commands from the repository root to mirror every check executed by the consolidated `verify` matrix job in `.github/workflows/ci.yml` (Python `3.12` and `3.13`).
 
 ### 1. Bytecode Compilation Check
 
-Matches the `build-and-compile` CI job:
+Runs in the `verify` CI job after `uv sync --locked`:
 
 ```bash
 uv run python -m compileall -q app main.py
@@ -73,7 +74,7 @@ uv run python -m compileall -q app main.py
 
 ### 2. Entrypoint Startup & Module Import Verification
 
-Matches the `import-and-startup` CI job (`DATABASE_URL` is required by `app/config.py`):
+Runs sequentially in the `verify` CI job (`DATABASE_URL` is required by `app/config.py`):
 
 ```bash
 DATABASE_URL=sqlite+aiosqlite:///:memory: uv run python main.py
@@ -116,8 +117,9 @@ if failures:
 
 ### 3. Automated Tests (`pytest`)
 
-Matches the `pytest-harness` CI job. Once a `tests/` directory is added, CI runs `pytest` automatically on Python `3.12` and `3.13`:
+Runs in the `verify` CI job only when files exist under `tests/**` (`hashFiles('tests/**') != ''`). Once tests are added under `tests/`, CI installs the `dev` dependency group and runs `pytest` automatically on Python `3.12` and `3.13`:
 
 ```bash
+uv sync --locked --group dev
 DATABASE_URL=sqlite+aiosqlite:///:memory: uv run pytest
 ```
