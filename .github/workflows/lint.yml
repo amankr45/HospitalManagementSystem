@@ -5,9 +5,14 @@ on:
   push:
     branches:
       - main
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   lint:
@@ -20,6 +25,8 @@ jobs:
         uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
+          cache-dependency-glob: "uv.lock"
+          python-version-file: ".python-version"
 
       - name: Install dependencies
         run: uv sync --locked --dev
