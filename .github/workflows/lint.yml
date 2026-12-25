@@ -29,3 +29,11 @@ jobs:
 
       - name: Run Ruff format checks
         run: uv run ruff format --check .
+
+      - name: Run pre-commit file hygiene hooks
+        run: |
+          status=0
+          for hook in trailing-whitespace end-of-file-fixer check-yaml check-toml; do
+            uv run pre-commit run "$hook" --all-files --show-diff-on-failure || status=1
+          done
+          exit "$status"

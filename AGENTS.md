@@ -10,7 +10,7 @@ Install locked runtime dependencies:
 uv sync --locked
 ```
 
-Install locked runtime and development (`pre-commit`, `pytest`, `ruff`) dependencies:
+Install locked runtime and development (`aiosqlite`, `pre-commit`, `pytest`, `ruff`) dependencies:
 
 ```bash
 uv sync --locked --group dev
@@ -31,11 +31,14 @@ UV_PYTHON=3.13 uv sync --locked
 
 ## Linting and Formatting
 
-This repository enforces strict linting (`E`, `F`, `I` rules) and formatting with Ruff (configured in `pyproject.toml`, checked by `.github/workflows/lint.yml`). Run both checks before committing:
+This repository enforces strict linting (`E`, `F`, `I` rules), formatting with Ruff (configured in `pyproject.toml`), and file hygiene hooks (`trailing-whitespace`, `end-of-file-fixer`, `check-yaml`, `check-toml` from `.pre-commit-config.yaml`) via `.github/workflows/lint.yml`. Run all checks before committing:
 
 ```bash
 uv run ruff check .
 uv run ruff format --check .
+for hook in trailing-whitespace end-of-file-fixer check-yaml check-toml; do
+  uv run pre-commit run "$hook" --all-files --show-diff-on-failure
+done
 ```
 
 To auto-fix lint issues and format files:
@@ -73,13 +76,13 @@ uv run python -m compileall -q app main.py
 
 ### 2. Entrypoint Startup & Module Import Verification
 
-Matches the `import-and-startup` CI job (`DATABASE_URL` is required by `app/config.py`):
+Matches the `import-and-startup` CI job (`DATABASE_URL` is required by `app/config.py`, and `aiosqlite` is provided by `uv sync --locked --group dev`):
 
 ```bash
 DATABASE_URL=sqlite+aiosqlite:///:memory: uv run python main.py
 ```
 
-Verify that Python modules under `app/` import cleanly (skipping known pre-existing import failures on `main` until resolved in a separate application fix):
+Verify that all Python modules under `app/` import cleanly:
 
 ```bash
 DATABASE_URL=sqlite+aiosqlite:///:memory: uv run python -c "
@@ -87,22 +90,12 @@ import importlib
 import pathlib
 import sys
 
-known_broken = {
-    'app.db',
-    'app.models.doctor',
-    'app.models.pateints',
-    'app.models.users',
-}
-
 modules = sorted({
     '.'.join(p.parent.parts if p.name == '__init__.py' else p.with_suffix('').parts)
     for p in pathlib.Path('app').rglob('*.py')
 })
 failures = []
 for mod in modules:
-    if mod in known_broken:
-        print(f'SKIP (known pre-existing import failure): {mod}')
-        continue
     try:
         importlib.import_module(mod)
         print(f'OK: {mod}')
