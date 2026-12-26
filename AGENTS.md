@@ -121,3 +121,44 @@ Matches the `pytest-harness` CI job. Once a `tests/` directory is added, CI runs
 ```bash
 DATABASE_URL=sqlite+aiosqlite:///:memory: uv run pytest
 ```
+
+## GitHub Rulesets & Branch Protection
+
+Repository branch protection is version-controlled in `.github/rulesets/protect-main.json` and synchronized to GitHub via `.github/scripts/sync-rulesets.sh` (requires `jq` and `gh` authenticated with repository Administration permissions).
+
+### Required Status Checks on `main`
+
+`.github/rulesets/protect-main.json` targets `~DEFAULT_BRANCH` (`main`), enforces pull request reviews, blocks branch deletion and force pushes, enables `strict_required_status_checks_policy`, and requires these exact GitHub Actions check-runs from `.github/workflows/ci.yml` and `.github/workflows/lint.yml`:
+
+- `Build & Compile (Python 3.12)`
+- `Build & Compile (Python 3.13)`
+- `Import & Startup (Python 3.12)`
+- `Import & Startup (Python 3.13)`
+- `Pytest Harness (Python 3.12)`
+- `Pytest Harness (Python 3.13)`
+- `lint`
+
+### Ruleset Validation, Drift Audit, and Apply Commands
+
+- **Validate manifests offline**:
+  ```bash
+  .github/scripts/sync-rulesets.sh --validate-local
+  ```
+- **Audit live GitHub Rulesets for drift** (exits non-zero if any discrepancy is found):
+  ```bash
+  .github/scripts/sync-rulesets.sh --check
+  ```
+- **Apply or update GitHub Rulesets idempotently**:
+  ```bash
+  .github/scripts/sync-rulesets.sh --apply
+  ```
+- **Verify active rulesets via GitHub API**:
+  ```bash
+  gh api repos/amankr45/HospitalManagementSystem/rulesets
+  gh api repos/amankr45/HospitalManagementSystem/rules/branches/main
+  ```
+
+### Local CI Parity & Pending Workflow Coordination
+
+- Run the local CI parity commands in [Linting and Formatting](#linting-and-formatting) and [Local CI Verification Commands](#local-ci-verification-commands) (`uv run ruff check .`, `uv run ruff format --check .`, `uv run python -m compileall -q app main.py`, `DATABASE_URL=sqlite+aiosqlite:///:memory: uv run python main.py`, and `DATABASE_URL=sqlite+aiosqlite:///:memory: uv run pytest`) before pushing.
+- **Open PR #5 coordination**: When PR #5 merges and consolidates the six Python 3.12/3.13 matrix jobs (`Build & Compile`, `Import & Startup`, `Pytest Harness`) into `Verify (Python 3.12)` and `Verify (Python 3.13)`, update `.github/rulesets/protect-main.json` in the same change set (or immediately upon merge) to replace those six contexts with `Verify (Python 3.12)` and `Verify (Python 3.13)` (keeping `lint`) and re-run `.github/scripts/sync-rulesets.sh --apply`.
